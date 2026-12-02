@@ -136,7 +136,7 @@ executable sv2v
     -fexpose-all-unfoldings
     -threaded
     -rtsopts
-    "-with-rtsopts=-N4 -qn4 -A64m"
+    "-with-rtsopts=-N8 -qn4 -A256m"
     -funbox-strict-fields
     -Wall
     -Wno-incomplete-uni-patterns
