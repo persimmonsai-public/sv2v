@@ -20,6 +20,9 @@
 module Convert.HierConst (convert) where
 
 import Control.Monad (when)
+import Control.Monad.State.Strict (lift)
+import Control.Monad.Writer.Strict (Writer, runWriter, execWriter, tell)
+import Data.Monoid (Any(..))
 import qualified Data.Map.Strict as Map
 
 import Convert.Scoper
@@ -33,9 +36,14 @@ convert = map $ traverseDescriptions convertDescription
 convertDescription :: Description -> Description
 convertDescription (Part attrs extern kw lifetime name ports items) =
     Part attrs extern kw lifetime name ports $
-        if null shadowedParams
-            then items'
-            else map expand items'
+        case checkedItems of
+            -- The scope is only ever consulted when converting a hierarchical
+            -- reference, so without any there is nothing to resolve, and the
+            -- items are unchanged by the full conversion below.
+            (items'', Any False) -> items''
+            _ -> if null shadowedParams
+                    then items'
+                    else map expand items'
     where
         (items', mapping) = runScoper $ scopeModuleItems scoper name items
         scoper = scopeModuleItem
@@ -46,7 +54,26 @@ convertDescription (Part attrs extern kw lifetime name ports items) =
         shadowedParams = Map.keys $ Map.filter (== HierParam True) $
             extractMapping mapping
         expand = traverseNestedModuleItems $ expandParam shadowedParams
+        -- traverses the items in the same way as the conversion does, but only
+        -- noting whether there are any hierarchical references to convert
+        checkedItems = runWriter $ evalScoperT $
+            scopeModuleItems checker name items
+        checker = scopeModuleItem
+            (traverseDeclExprsM noteDots)
+            (traverseExprsM noteDots)
+            (traverseGenItemExprsM noteDots)
+            (traverseStmtExprsM noteDots)
 convertDescription description = description
+
+noteDots :: Expr -> ScoperT () (Writer Any) Expr
+noteDots expr = do
+    lift $ tell $ Any $ getAny $ execWriter $
+        collectNestedExprsM (tell . Any . isDot) expr
+    return expr
+    where
+        isDot :: Expr -> Bool
+        isDot Dot{} = True
+        isDot _ = False
 
 expandParam :: [Identifier] -> ModuleItem -> ModuleItem
 expandParam shadowed (MIPackageItem (Decl param@(Param Parameter _ x _))) =
