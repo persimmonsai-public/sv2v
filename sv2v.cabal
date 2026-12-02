@@ -130,6 +130,10 @@ executable sv2v
     TupleSections
   ghc-options:
     -O3
+    -flate-dmd-anal
+    -fspec-constr-count=6
+    -fspecialise-aggressively
+    -fexpose-all-unfoldings
     -threaded
     -rtsopts
     "-with-rtsopts=-N4 -qn4 -A64m"
