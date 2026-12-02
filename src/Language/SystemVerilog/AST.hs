@@ -34,8 +34,8 @@ module Language.SystemVerilog.AST
     ) where
 
 import Text.Printf (printf)
-import Data.Bits ((.&.))
-import Data.Hashable (hash)
+import Data.Bits ((.&.), shiftR, xor)
+import Data.List (foldl')
 
 import Language.SystemVerilog.AST.Attr as Attr
 import Language.SystemVerilog.AST.Decl as Decl
@@ -100,5 +100,21 @@ exprToType _ = Nothing
 
 shortHash :: (Show a) => a -> String
 shortHash x =
-    printf "%05X" $ val .&. 0xFFFFF
-    where val = hash $ show x
+    printf "%05X" $ stableHash (show x) .&. 0xFFFFF
+
+-- Hash used to derive the names of generated identifiers. This intentionally
+-- reproduces the result of `hash :: String -> Int` from hashable-1.4.4.0 on
+-- 64-bit platforms (FNV-style rounds over each character, then the length),
+-- so that the generated names don't depend on the version of any library.
+stableHash :: String -> Int
+stableHash str =
+    finalise $ foldl' step (offsetBasis, 0) str
+    where
+        offsetBasis = -3750763034362895579
+        finalise (h, len) = mixInt h len
+        step (h, len) c = (mixInt h (fromEnum c), len + 1 :: Int)
+        mixInt :: Int -> Int -> Int
+        mixInt h n =
+            round16 (round16 (round16 (round16 h
+                (shiftR n 48)) (shiftR n 32)) (shiftR n 16)) n
+        round16 h n = (h * 1099511628211) `xor` (n .&. 0xFFFF)
